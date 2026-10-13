@@ -95,16 +95,34 @@ fi
 printf 'Using video source: %s\n' "$LATEST_VIDEO"
 
 printf '==> Step 3: Muxing audio and video\n'
+OUTPUT_WIDTH="${DEMO_OUTPUT_WIDTH:-1920}"
+OUTPUT_HEIGHT="${DEMO_OUTPUT_HEIGHT:-1080}"
 AUDIO_DURATION=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$MASTER_AUDIO")
+VIDEO_DURATION=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$LATEST_VIDEO")
 VIDEO_INPUT_ARGS=(-i "$LATEST_VIDEO")
 if [[ "$TRIM_START" != "0" && "$TRIM_START" != "0.0" ]]; then
   VIDEO_INPUT_ARGS=(-ss "$TRIM_START" -i "$LATEST_VIDEO")
   printf 'Trimming %.3fs before the first narration cue\n' "$TRIM_START"
 fi
+
+AVAILABLE_DURATION=$(awk -v video="$VIDEO_DURATION" -v trim="$TRIM_START" 'BEGIN { printf "%.3f", video - trim }')
+VIDEO_FILTER="scale=${OUTPUT_WIDTH}:${OUTPUT_HEIGHT}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${OUTPUT_WIDTH}:${OUTPUT_HEIGHT}:(ow-iw)/2:(oh-ih)/2:black"
+if awk -v audio="$AUDIO_DURATION" -v available="$AVAILABLE_DURATION" 'BEGIN { exit !(audio > available + 0.05) }'; then
+  HOLD_DURATION=$(awk -v audio="$AUDIO_DURATION" -v available="$AVAILABLE_DURATION" 'BEGIN { printf "%.3f", audio - available }')
+  printf 'Narration runs %.3fs past the end of the recording; holding the final frame\n' "$HOLD_DURATION"
+  VIDEO_FILTER="tpad=stop_mode=clone:stop_duration=${HOLD_DURATION},${VIDEO_FILTER}"
+fi
+
+FFMPEG_AUDIO_ARGS=()
+if [[ "${DEMO_LOUDNORM:-1}" != "0" ]]; then
+  FFMPEG_AUDIO_ARGS+=(-af "loudnorm=I=-16:TP=-1.5:LRA=11")
+fi
+
 ffmpeg "${VIDEO_INPUT_ARGS[@]}" -i "$MASTER_AUDIO" \
   -c:v libx264 -preset medium -crf 20 \
-  -vf "scale=1920:1080:flags=lanczos" \
+  -vf "$VIDEO_FILTER" \
   -c:a aac -b:a 192k \
+  ${FFMPEG_AUDIO_ARGS[@]+"${FFMPEG_AUDIO_ARGS[@]}"} \
   -pix_fmt yuv420p \
   -t "$AUDIO_DURATION" \
   "$FINAL_OUTPUT" -y

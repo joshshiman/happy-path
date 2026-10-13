@@ -1,8 +1,8 @@
 {
-  "name": "auto-demo",
-  "version": "1.0.0",
+  "name": "record-demo",
+  "version": "1.1.0",
   "private": true,
-  "description": "Automated product demo recording pipeline",
+  "description": "Automated product demo recording pipeline: Playwright recording, Qwen3-TTS narration, FFmpeg muxing",
   "scripts": {
     "lint": "node --check scripts/run_demo_template.js",
     "typecheck": "node --check scripts/run_demo_template.js",

@@ -25,9 +25,8 @@ function readTimings() {
   return JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 }
 
-function waitDuration(timings, cueId, paddingSec = 0.5) {
-  const item = timings[cueId];
-  return item ? (item.duration_sec + paddingSec) * 1000 : 2000;
+function waitDuration(timing, paddingSec = 0.35) {
+  return (timing.duration_sec + paddingSec) * 1000;
 }
 
 let syncClockMs = Date.now();
@@ -67,10 +66,17 @@ async function waitForScene(page, scene) {
 }
 
 async function runCue(page, timings, cueId, options = {}) {
+  const timing = timings[cueId];
+  if (!timing || !timing.file || typeof timing.duration_sec !== 'number') {
+    throw new Error(
+      `Unknown cue id "${cueId}": no audio entry in the timing manifest. ` +
+      'Generate audio for every cue before recording.'
+    );
+  }
   await waitForScene(page, options.scene);
-  const event = {cue_id: cueId, file: timings[cueId]?.file || null, start_sec: syncNow(), scene: options.scene || null};
+  const event = {cue_id: cueId, file: timing.file, start_sec: syncNow(), scene: options.scene || null};
   syncEvents.push(event);
-  await page.waitForTimeout(waitDuration(timings, cueId, options.settleSec ?? 0.35));
+  await page.waitForTimeout(waitDuration(timing, options.settleSec ?? 0.35));
   event.end_sec = syncNow();
 }
 
@@ -87,6 +93,14 @@ function readDemoActions() {
   }
   if (!Array.isArray(actions) || actions.some((action) => !action || typeof action.selector !== 'string')) {
     throw new Error('DEMO_ACTIONS must be an array of objects with a selector string');
+  }
+  for (const action of actions) {
+    if (action.type !== undefined && typeof action.type !== 'string') {
+      throw new Error('DEMO_ACTIONS "type" must be a string');
+    }
+    if (action.press !== undefined && typeof action.press !== 'string') {
+      throw new Error('DEMO_ACTIONS "press" must be a string key or key combination');
+    }
   }
   return actions;
 }
@@ -169,7 +183,7 @@ async function smoothScrollTo(page, target) {
 }
 
 function createPlaywrightCursor(page) {
-  let currentPoint = { x: 0, y: 0 };
+  let currentPoint = { x: viewport.width / 2, y: viewport.height / 2 };
   return {
     async move(target) {
       await smoothScrollTo(page, target);
@@ -189,6 +203,7 @@ function createPlaywrightCursor(page) {
     async click(target) {
       await this.move(target);
       await page.mouse.down();
+      await page.waitForTimeout(80);
       await page.mouse.up();
     },
   };
@@ -210,6 +225,12 @@ async function runProductWorkflow(page, timings, cursor) {
     await waitForScene(page, action.waitForBefore || {selector: action.selector});
     await target.waitFor({ state: 'visible' });
     await cursor.click(target);
+    if (action.type !== undefined) {
+      await page.keyboard.type(action.type, { delay: action.typeDelayMs ?? 35 });
+    }
+    if (action.press !== undefined) {
+      await page.keyboard.press(action.press);
+    }
     if (action.cue) {
       await runCue(page, timings, action.cue, {scene: action.waitForAfter || action.waitForBefore || {selector: action.selector}});
     }

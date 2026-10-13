@@ -46,12 +46,18 @@ bash ~/.claude/skills/record-demo/scripts/setup_env.sh
 
 That creates a Python environment, installs the model dependencies, and downloads Chromium. It takes a few minutes and needs about **3 GB of disk** for the TTS model.
 
-**Prerequisites:** Python 3.11 or 3.12 (not 3.13+, where the PyTorch wheels aren't published), Node.js 20+, and FFmpeg. On Apple Silicon the pipeline runs on MLX and is fast; elsewhere it uses PyTorch and falls back to CPU, which is slow.
+**Prerequisites:** Python 3.11+ (3.12 recommended; newer releases may lack PyTorch wheels on some platforms), Node.js 20+, and FFmpeg. On Apple Silicon the pipeline runs on MLX and is fast; elsewhere it uses PyTorch and falls back to CPU, which is slow.
 
 To update an existing install:
 
 ```bash
 (cd ~/.claude/skills/record-demo && git pull)
+```
+
+`setup_env.sh` is idempotent — it skips work when the environments already exist. Pass `--force` to rebuild the Python environment and Node dependencies from scratch:
+
+```bash
+bash ~/.claude/skills/record-demo/scripts/setup_env.sh --force
 ```
 
 Restart Claude Code after updating so it reloads the skill.
@@ -130,10 +136,13 @@ Set these in the target app's environment before asking for a demo. The agent ha
 | `DEMO_HEADLESS` | `0` | Set to `1` to hide the browser window. |
 | `DEMO_VIEWPORT_WIDTH` | `2000` | Page width. Override for very wide layouts. |
 | `DEMO_VIEWPORT_HEIGHT` | `1125` | Page height. |
-| `DEMO_ACTIONS` | — | JSON clicks (`{selector, cue, waitForBefore, waitForAfter}`) if you'd rather not let the agent edit the template. |
+| `DEMO_ACTIONS` | — | JSON actions (`{selector, cue, waitForBefore, waitForAfter, type, press}`) if you'd rather not let the agent edit the template. `type` types text into the target; `press` presses a key or key combination. |
+| `DEMO_OUTPUT_WIDTH` | `1920` | Final video width. |
+| `DEMO_OUTPUT_HEIGHT` | `1080` | Final video height. |
+| `DEMO_LOUDNORM` | `1` | Set to `0` to disable narration loudness normalization. |
 | `SYNC_MANIFEST` | `output/sync_manifest.json` | Override the sync manifest path. |
 
-The page is recorded at 2000x1125 so wide layouts don't clip at the right edge, then scaled to 1920x1080 in the final file.
+The page is recorded at 2000x1125 so wide layouts don't clip at the right edge, then scaled to 1920x1080 in the final file. Non-16:9 viewports are letterboxed rather than stretched, and if the narration runs past the end of the recording the last frame is held while it finishes.
 
 ## How it fits together
 
@@ -159,7 +168,7 @@ flowchart LR
 
 **A demo came out with narration over the wrong screens** — cue order didn't match the visual order. Ask the agent to re-check the pairing, or edit `output/run_demo.js` so each `runCue` waits on the scene it narrates.
 
-**The final video is shorter than you expected** — the muxer caps the output at the narration length, and stops early if the recording runs out first. A small trailing cut is normal; a large one means a cue is missing. Compare:
+**The final video is shorter than you expected** — the muxer caps the output at the narration length and holds the last frame if the recording runs out first, so a trailing freeze-frame is normal; a large gap means a cue is missing. Compare:
 
 ```bash
 ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1 output/audio/master_narration.wav

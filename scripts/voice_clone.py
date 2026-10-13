@@ -80,12 +80,15 @@ def model_audio_result(result, output_file):
 def synthesize_mlx(cues, ref_audio, out_dir, model_size):
     from mlx_audio.tts.utils import load_model
 
+    if model_size != "0.6B":
+        raise ValueError(
+            "The MLX backend supports the 0.6B Base model only; "
+            "use --backend pytorch for 1.7B"
+        )
     model_id = f"mlx-community/Qwen3-TTS-12Hz-{model_size}-Base-bf16"
     print(f"Loading Qwen3-TTS MLX ({model_id})...")
     model = load_model(model_id)
     prompt_transcript = None
-    if model_size != "0.6B":
-        raise ValueError("MLX voice cloning currently supports the 0.6B Base model")
     print("Using the MLX x-vector prompt path for the 0.6B model.")
     manifest = {}
     audio_files = []

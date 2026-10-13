@@ -50,7 +50,7 @@ REF_AUDIO="${CLAUDE_SKILL_DIR}/assets/reference_voice.wav"
   --model-size 0.6B
 ```
 
-The MLX 0.6B path uses Qwen's x-vector voice-clone prompt and does not require a reference transcript. The PyTorch path requires `--ref-transcript` with the exact words spoken in the WAV. Use `1.7B` only with a compatible CUDA/MLX setup and sufficient memory.
+The MLX 0.6B path uses Qwen's x-vector voice-clone prompt and does not require a reference transcript. The PyTorch path requires `--ref-transcript` with the exact words spoken in the WAV. The MLX backend supports the 0.6B model only; `1.7B` requires the PyTorch backend with a CUDA GPU and sufficient memory.
 
 5. Copy the recorder template to the target repository's output directory and replace `runProductWorkflow` with the target product's navigation, selectors, authentication, and click actions:
 
@@ -59,7 +59,7 @@ mkdir -p ./output
 cp "${CLAUDE_SKILL_DIR}/scripts/run_demo_template.js" ./output/run_demo.js
 ```
 
-Use `waitForScene(page, scene)` and `runCue(page, timings, cueId, {scene})` instead of bare `page.waitForTimeout` calls. A cue must start only after its destination heading, region, selector, or URL is visible. The recorder writes each cue's measured interval to `output/sync_manifest.json`. Keep cue order aligned with visual scene order, and pass the post-click destination as `waitForAfter` when using `DEMO_ACTIONS`.
+Use `waitForScene(page, scene)` and `runCue(page, timings, cueId, {scene})` instead of bare `page.waitForTimeout` calls. A cue must start only after its destination heading, region, selector, or URL is visible. The recorder writes each cue's measured interval to `output/sync_manifest.json`, and it fails immediately if a cue id has no audio entry in the timing manifest. Keep cue order aligned with visual scene order, and pass the post-click destination as `waitForAfter` when using `DEMO_ACTIONS`. `DEMO_ACTIONS` entries may also include `type` (text typed into the target after the click) and `press` (a key or key combination pressed after the click) for login forms and search boxes.
 6. Start or open the target application and set `DEMO_URL` plus any authentication variables required by the workflow. If authentication is interactive, complete it in an unrecorded context before starting the recorded context. The recorder uses a 2000x1125 page viewport and matching recording frame by default, then the muxer scales the final video to 1920x1080; override the page viewport with `DEMO_VIEWPORT_WIDTH` and `DEMO_VIEWPORT_HEIGHT` when a target requires a different layout.
 7. Install the target repository's Node dependencies if the generated recorder is run from that repository. The skill's `setup_env.sh` installs its recorder dependencies in `${CLAUDE_SKILL_DIR}/node_modules`; when the generated script is copied into another repository, use that repository's dependencies or set `NODE_PATH="${CLAUDE_SKILL_DIR}/node_modules"`.
 8. Run the recorder:
@@ -69,7 +69,7 @@ node ./output/run_demo.js
 ```
 
 9. Inspect `output/sync_manifest.json` and confirm each event has `cue_id`, `file`, `start_sec`, and `end_sec`. The events must be ordered and non-overlapping.
-10. Mux the audio and recording. The muxer uses the sync manifest to trim pre-roll before the first cue, insert silence for browser transitions between cues, and align each narration clip with its recorded visual scene:
+10. Mux the audio and recording. The muxer uses the sync manifest to trim pre-roll before the first cue, insert silence for browser transitions between cues, and align each narration clip with its recorded visual scene. If the narration runs past the end of the recording, the final frame is held; non-16:9 viewports are letterboxed rather than stretched; narration loudness is normalized unless `DEMO_LOUDNORM=0`:
 
 ```bash
 bash "${CLAUDE_SKILL_DIR}/scripts/mux.sh" ./output/audio ./output/recordings ./output/final_demo.mp4
@@ -85,7 +85,7 @@ ffprobe -v error -show_entries format=duration:stream=codec_name,width,height \
 
 ## Requirements
 
-- Python 3.11 or 3.12 with `venv` support. Do not use 3.13+; the PyTorch wheels are not published for it.
+- Python 3.11 or newer with `venv` support. The PyTorch path needs a release with published wheels; prefer 3.11 or 3.12 if the MLX path is not available.
 - FFmpeg available in `$PATH`.
 - Node.js and npm available in `$PATH`.
 - Approximately 3 GB of free disk space for the default Qwen 0.6B model and its isolated environment.
@@ -101,14 +101,15 @@ ffprobe -v error -show_entries format=duration:stream=codec_name,width,height \
 - Qwen model download or memory failure: confirm free disk space, remove unused local model caches, and retry the 0.6B model.
 - Playwright module missing: run the skill bootstrap and set `NODE_PATH="${CLAUDE_SKILL_DIR}/node_modules"` when running from a target repository.
 - Missing target selectors: inspect the running target with browser tools and replace the template workflow before recording.
-- Final duration mismatch: compare the master narration and final MP4 with `ffprobe`; the muxer caps the output at the narration duration with `-t`, and stops early when the recording is the shorter input.
+- Final duration mismatch: compare the master narration and final MP4 with `ffprobe`; the muxer caps the output at the narration duration and holds the final frame when the recording is the shorter input.
+- TTS import or API errors after a long gap: dependencies are intentionally unpinned, so `mlx_audio` and `qwen_tts` can change their APIs upstream. Rerun `setup_env.sh --force` after upstream fixes, or pin a known-good version in the requirements files.
 
 ## Execution Notes
 
 - Audio durations are generated before recording and read from `output/timing_manifest.json`.
 - `runCue` waits for the scene's visible content before starting narration and records the actual cue interval in `output/sync_manifest.json`.
 - Browser navigation and rendering gaps are preserved as silence between cue clips during muxing; this prevents the next voice line from starting over a loading screen.
-- The Playwright template uses a 2000x1125 page viewport and matching recording frame by default, preventing wide application layouts from clipping at the right edge; the muxer scales the final output to 1920x1080. Set `DEMO_VIEWPORT_WIDTH` and `DEMO_VIEWPORT_HEIGHT` to override the page viewport.
+- The Playwright template uses a 2000x1125 page viewport and matching recording frame by default, preventing wide application layouts from clipping at the right edge; the muxer scales the final output to 1920x1080, letterboxing instead of stretching when the viewport is not 16:9. Set `DEMO_VIEWPORT_WIDTH` and `DEMO_VIEWPORT_HEIGHT` to override the page viewport, and `DEMO_OUTPUT_WIDTH` and `DEMO_OUTPUT_HEIGHT` to override the output resolution.
 - The Playwright template uses smooth target scrolling and a click ripple; it does not transform or zoom the page body, which keeps long pages and nested scroll containers stable.
 - `mux.sh` uses the pointer file when present and otherwise selects the newest WebM recording, then trims any pre-roll before the first cue.
 - Generated files belong under `output/` and should not be committed.
