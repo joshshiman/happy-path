@@ -16,7 +16,7 @@ def parse_args():
     parser.add_argument("--ref-transcript", default=None, help="Exact transcript for the PyTorch ICL prompt")
     parser.add_argument("--out-dir", default="./output/audio", help="Output directory for WAV files")
     parser.add_argument("--manifest-path", default="./output/timing_manifest.json", help="Timing manifest output path")
-    parser.add_argument("--model-size", default="0.6B", choices=["0.6B", "1.7B"], help="Qwen3-TTS model size")
+    parser.add_argument("--model-size", default="1.7B", choices=["1.7B", "0.6B"], help="Qwen3-TTS model size (0.6B only as a fallback)")
     parser.add_argument("--backend", default="auto", choices=["auto", "mlx", "pytorch"], help="Inference backend")
     return parser.parse_args()
 
