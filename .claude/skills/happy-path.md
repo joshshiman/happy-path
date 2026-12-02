@@ -10,7 +10,7 @@ full protocol, the runtime file list, requirements, and troubleshooting notes.
 
 Do not rely on this file for the procedure. It exists only so the skill is discoverable
 when Claude Code is started inside this repository. When the skill is installed as a
-personal skill at `~/.claude/skills/record-demo`, `SKILL.md` at that root is the entry
+personal skill at `~/.claude/skills/happy-path`, `SKILL.md` at that root is the entry
 point instead, and this file is not present.
 
 ## Two things worth knowing up front
