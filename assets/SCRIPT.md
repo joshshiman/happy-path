@@ -140,8 +140,10 @@ last frame while the narration finishes. Neither direction is subtle to a viewer
 Thirty-three words in an 11-second scene is *within* budget and still too much,
 because captions wrap. At three lines the plate covers the bottom third of the
 screen — which, on a screenshot of cards or a table, is where the content the
-line is describing sits. It happened: a 33-word introduction covered the bottom
-row of agent cards, including the transfer agent it named.
+line is describing sits. It happened: a 33-word introduction covered the
+descriptions on the bottom row of agent cards, including the one belonging to the
+transfer agent it named. The card titles stayed visible above the plate, which is
+why the frame is still usable and the caption is still too tall.
 
 There is no formula for this. Look at the frame, estimate the wrap at the caption
 width (about 60–70 characters per line at 1080p), and check what the third line
