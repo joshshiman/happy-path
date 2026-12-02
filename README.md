@@ -99,6 +99,8 @@ most tools skip. `assets/SCRIPT.md` covers it in full; the short version:
 - Show the finished result by the second beat. "Do the Last Thing First."
 - Make one claim the viewer can check on screen, and say it once.
 - Budget **2.5 words per second** — a 90-second video is about 225 words.
+- **The footage has a floor.** A script shorter than the footage does not make a
+  shorter video, it makes the same video with silence in it. Write to the floor.
 - 10–14 words per sentence, one idea each, contractions, present tense.
 - Never "not just X, but Y", never a triad, never an em dash.
 

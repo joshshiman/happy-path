@@ -41,6 +41,13 @@ place, and one task. Linear invents a rideshare company; Stripe casts "Cursor
 sending an invoice to Vercel". The system's shape — how many agents, which
 orchestrator — arrives only once the viewer wants to know.
 
+**Check claims against the frames, not against the schema.** A line can be true
+of the product and false on the screen it plays over. "The two missing ones each
+name an owner" when the answer shows one shared `Owner:` line is worse than a
+vaguer sentence, because a viewer who looks will catch it. Load a frame from each
+cue and read the caption against it before you render audio. Weaker English that
+is visibly true beats stronger English that is not.
+
 **Beat 3 must be checkable on screen.** Intercom's Fin demo says "hover over the
 source… Finn will highlight the exact passage it pulled from, so you can validate
 it." That is the whole difference between a claim and a proof. State the claim
@@ -71,6 +78,32 @@ order of magnitude for a 60–90 s piece.
 
 Motion's analysis of 1,750 B2B demo videos: **60–90 seconds** was the sweet spot,
 27% of them reached top-quartile engagement against 11% of sub-30-second videos.
+
+### The footage has a floor, and the script has to fill it
+
+Screen recordings do not compress on demand. A cursor moves, an agent animation
+runs, a caret blinks — so the re-cut can only reclaim *still* frames, and in a
+busy UI there are few. On a real 93-second take, 12 seconds were recoverable. The
+picture had a floor at about 80 seconds whatever the narration said.
+
+The consequence is the opposite of the usual advice. **Cutting words from a
+script that already matches its footage does not make a shorter video — it makes
+the same video with silence in it.** A rewrite that halved the word count left 37
+seconds of nobody talking, including 7.8 seconds staring at a finished case,
+because the scenes were built around 7–8 second lines.
+
+So: write to the measured floor, not to a round number. If you have no
+measurement yet, two ways to get one.
+
+- **Before recording**, treat every scene as needing at least as long as its line
+  plus a beat, and assume the footage will not shrink. Sum the scene lengths you
+  plan; that is your video.
+- **After recording**, run the re-cut and read the `air` column. If any cue's line
+  is more than about a second shorter than its scene, the script is too thin —
+  add a sentence rather than accepting the gap.
+
+A line longer than its scene is the other failure: the picture freezes on its
+last frame while the narration finishes. Neither direction is subtle to a viewer.
 
 ## Sentence rules
 
@@ -176,7 +209,10 @@ Fail any of these and the script is not ready:
 - [ ] No sentence over 14 words without a reason.
 - [ ] Zero hits against the tics list.
 - [ ] The narration is unreadable without the picture.
-- [ ] The last line is an outcome plus one action.
+- [ ] Every claim is visibly true *on the frame it plays over* — not just true of
+      the system.
+- [ ] No cue's line runs longer than the scene it sits in.
+- [ ] The last line resolves; add an action only if the video is doing the asking.
 - [ ] Read aloud in one breath per cue, no stumbles.
 
 ## Where the script meets the pipeline
