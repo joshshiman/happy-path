@@ -21,6 +21,14 @@ def parse_args():
     return parser.parse_args()
 
 
+def spoken_text(cue):
+    """Text to synthesize. `tts_text` overrides `text` for pronunciation only:
+    brand tokens like watsonx are respelled phonetically for the model while the
+    caption keeps the real spelling."""
+    spoken = cue.get("tts_text") or cue["text"]
+    return str(spoken)
+
+
 def load_cues(path):
     with open(path, "r", encoding="utf-8") as handle:
         cues = json.load(handle)
@@ -55,8 +63,18 @@ def validate_reference(ref_audio):
     if not ref_audio.is_file():
         raise FileNotFoundError(f"Reference audio not found: {ref_audio}")
     duration = float(sf.info(str(ref_audio)).duration)
-    if duration < 5 or duration > 12:
-        raise ValueError(f"Reference audio must be 5-12 seconds; got {duration:.2f}s")
+    # Qwen3-TTS documents 10-20s of reference audio, 3s as the floor and 60s as
+    # the hard cap. Longer clips add prefill tokens and are reported to cause
+    # generation hangs; several wrappers auto-trim at 30s. See
+    # assets/REFERENCE-VOICE.md.
+    if duration < 3:
+        raise ValueError(f"Reference audio must be at least 3 seconds; got {duration:.2f}s")
+    if duration > 60:
+        raise ValueError(f"Reference audio must be at most 60 seconds; got {duration:.2f}s")
+    if duration < 5:
+        print(f"Warning: {duration:.2f}s of reference audio is thin; 10-15s clones better.")
+    elif duration > 30:
+        print(f"Warning: {duration:.2f}s of reference audio is past the 30s that most wrappers trim to.")
 
 
 def select_backend(requested):
@@ -77,26 +95,29 @@ def model_audio_result(result, output_file):
     return float(len(waveform)) / float(result.sample_rate)
 
 
-def synthesize_mlx(cues, ref_audio, out_dir, model_size):
+def synthesize_mlx(cues, ref_audio, out_dir, model_size, ref_transcript=None):
     from mlx_audio.tts.utils import load_model
 
-    if model_size != "0.6B":
-        raise ValueError(
-            "The MLX backend supports the 0.6B Base model only; "
-            "use --backend pytorch for 1.7B"
-        )
+    # mlx-community publishes both sizes now, so either runs on Apple Silicon.
     model_id = f"mlx-community/Qwen3-TTS-12Hz-{model_size}-Base-bf16"
     print(f"Loading Qwen3-TTS MLX ({model_id})...")
     model = load_model(model_id)
-    prompt_transcript = None
-    print("Using the MLX x-vector prompt path for the 0.6B model.")
+    # With a transcript the model runs ICL: reference audio and words are shown
+    # together as a worked example of how this speaker talks. Without one it
+    # falls back to x-vector only, which Qwen documents as reduced quality.
+    prompt_transcript = ref_transcript
+    if prompt_transcript:
+        print("Using the MLX ICL prompt path (reference audio + transcript).")
+    else:
+        print("No reference transcript: falling back to the x-vector prompt path.")
     manifest = {}
     audio_files = []
     for cue in cues:
         cue_id = str(cue["id"])
         text = str(cue["text"])
-        print(f"Synthesizing [{cue_id}]: {text}")
-        results = list(model.generate(text=text, ref_audio=str(ref_audio), ref_text=prompt_transcript, lang_code="en", max_tokens=4096, verbose=False))
+        spoken = spoken_text(cue)
+        print(f"Synthesizing [{cue_id}]: {spoken}")
+        results = list(model.generate(text=spoken, ref_audio=str(ref_audio), ref_text=prompt_transcript, lang_code="en", max_tokens=4096, verbose=False))
         if not results:
             raise RuntimeError(f"MLX returned no audio for {cue_id}")
         output_file = out_dir / f"{cue_id}.wav"
@@ -143,9 +164,10 @@ def synthesize_pytorch(cues, ref_audio, ref_transcript, out_dir, model_size):
     for cue in cues:
         cue_id = str(cue["id"])
         text = str(cue["text"])
-        print(f"Synthesizing [{cue_id}]: {text}")
+        spoken = spoken_text(cue)
+        print(f"Synthesizing [{cue_id}]: {spoken}")
         try:
-            wavs, sample_rate = model.generate_voice_clone(text=[text], language=["English"], voice_clone_prompt=prompt)
+            wavs, sample_rate = model.generate_voice_clone(text=[spoken], language=["English"], voice_clone_prompt=prompt)
         except Exception as error:
             if device_map == "cpu":
                 raise
@@ -153,7 +175,7 @@ def synthesize_pytorch(cues, ref_audio, ref_transcript, out_dir, model_size):
             device_map = "cpu"
             model = load_torch_model(model_name, device_map, torch.float32)
             prompt = model.create_voice_clone_prompt(ref_audio=str(ref_audio), ref_text=ref_transcript)
-            wavs, sample_rate = model.generate_voice_clone(text=[text], language=["English"], voice_clone_prompt=prompt)
+            wavs, sample_rate = model.generate_voice_clone(text=[spoken], language=["English"], voice_clone_prompt=prompt)
         waveform = wavs[0]
         if hasattr(waveform, "detach"):
             waveform = waveform.detach().cpu().numpy()
@@ -170,14 +192,23 @@ def main():
     cues = load_cues(args.cues)
     ref_audio = Path(args.ref_audio).resolve()
     validate_reference(ref_audio)
+    # A transcript turns cloning from x-vector into ICL. Explicit flag wins;
+    # otherwise pick up a sidecar next to the reference WAV.
+    ref_transcript = args.ref_transcript
+    if not ref_transcript:
+        sidecar = ref_audio.with_suffix(".txt")
+        if sidecar.is_file():
+            ref_transcript = sidecar.read_text(encoding="utf-8").strip() or None
+            if ref_transcript:
+                print(f"Using reference transcript: {sidecar}")
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     backend = select_backend(args.backend)
     print(f"Selected backend: {backend}")
     if backend == "mlx":
-        manifest, audio_files = synthesize_mlx(cues, ref_audio, out_dir, args.model_size)
+        manifest, audio_files = synthesize_mlx(cues, ref_audio, out_dir, args.model_size, ref_transcript)
     else:
-        manifest, audio_files = synthesize_pytorch(cues, ref_audio, args.ref_transcript, out_dir, args.model_size)
+        manifest, audio_files = synthesize_pytorch(cues, ref_audio, ref_transcript, out_dir, args.model_size)
     write_audio_list(out_dir / "audio_list.txt", audio_files)
     write_manifest(args.manifest_path, manifest)
     write_manifest(out_dir / "timing_manifest.json", manifest)

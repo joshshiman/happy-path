@@ -1,116 +1,249 @@
 ---
-name: record-demo
-description: Create an automated product demo recording, browser walkthrough, or synchronized narration video with Playwright and Qwen3-TTS voice cloning.
+name: happy-path
+description: Use when creating a narrated product demo video along a single happy path — writing the script, recording the browser walkthrough, cloning the operator's voice with Qwen3-TTS, and cutting the picture to the narration.
 ---
 
-# Automated Product Demo Recording
+# Skill: happy path product demos
 
-Create a short product demo video with a real browser recording, synchronized narration cloned from a local reference voice, and a verified MP4 output.
+## Purpose
 
-## Runtime
+Turn one route through a product into a short narrated video: a script worth
+watching, a real browser recording, narration in the operator's own cloned voice,
+and a verified MP4.
 
-The skill bundles the runtime files used by the workflow:
+Three things decide whether the result is good, in this order:
 
-- `assets/reference_voice.wav`: a local reference voice input that is ignored by Git.
-- `scripts/voice_clone.py`: Qwen3-TTS MLX and PyTorch cue synthesis.
-- `scripts/run_demo_template.js`: Playwright recorder template.
-- `scripts/mux.sh`: FFmpeg audio/video muxer.
-- `scripts/setup_env.sh`: backend-aware environment setup.
-- `requirements-mlx.txt`: Apple Silicon MLX dependencies.
-- `requirements-pytorch.txt`: CUDA or CPU PyTorch dependencies.
-- `package.json` and `package-lock.json`: recorder dependencies.
+1. **The script.** A bad script renders beautifully and is still a bad video. Read
+   `assets/SCRIPT.md` before writing a word — it covers the arc, the words-per-second
+   budget, and the constructions that make narration sound generated.
+2. **The reference voice.** Cloning copies cadence and energy, not just timbre, so a
+   poor reference produces fluent speech that is not the operator. Read
+   `assets/REFERENCE-VOICE.md` before recording one.
+3. **The cut.** The picture bends to the voice, never the other way round. Slowing
+   an operator's own read to fill air is the one distortion a listener always hears.
 
-Use `${CLAUDE_SKILL_DIR}` for every path to a bundled file so the skill works when installed at the user, project, or plugin level.
+## Files
+
+```
+assets/SCRIPT.md             how to write the script (start here)
+assets/REFERENCE-VOICE.md    how to record the reference, and why it matters
+assets/reference_voice.wav    operator reference sample (+ .txt transcript sidecar)
+scripts/voice_clone.py        Qwen3-TTS synthesis, MLX or PyTorch, ICL or x-vector
+scripts/prepare_clips.py      trim lead-in/tail off each synthesized clip
+scripts/run_demo_template.js  Playwright recorder template
+scripts/retime.py             cut the picture to the narration's natural length
+scripts/revoice.py            build + normalise the master, mux onto the picture
+scripts/captions.py           burn caption plates, write a sidecar SRT
+scripts/retake.py             re-roll cues where sampling dropped a word
+scripts/mux.sh                simple FFmpeg mux for recorder output
+scripts/setup_env.sh          backend-aware macOS/Linux and Node setup
+```
+
+```bash
+SKILL_DIR="$HOME/.config/opencode/skills/happy-path"
+```
 
 ## Protocol
 
-1. Inspect the target web application and draft discrete scene cues.
-2. Create `./output/cues.json` as a JSON array of `{ "id": "cue_01", "text": "..." }` objects.
-3. Confirm `ffmpeg`, `node`, and `npm` are available. Run the backend-aware bootstrap once after installing or updating the skill:
+### 1. Write the script
+
+Draft the cues against `assets/SCRIPT.md`. The output is `output/cues.json`, an
+array of `{ "id": "cue_01", "text": "..." }`.
+
+Budget **2.5 words per second** of video: a 90-second piece is about 225 words.
+Most first drafts are 40% too long. Trim until the checklist at the end of
+`SCRIPT.md` passes.
+
+Where the spoken form differs from the on-screen spelling — a brand name, an
+acronym, a date — add **`tts_text`** to that cue. The synthesiser speaks
+`tts_text`; the captions burn `text`. This is how a cue can read "watsonx
+Orchestrate" and still be said "Watson X Orchestrate".
+
+### 2. Prepare the voice
 
 ```bash
-bash "${CLAUDE_SKILL_DIR}/scripts/setup_env.sh"
+bash "$SKILL_DIR/scripts/setup_env.sh"
 ```
 
-4. Use the local reference voice sample with Qwen3-TTS. On Apple Silicon, the bootstrap creates `.venv-mlx` and the default 0.6B MLX backend is the fast path:
+**Use 1.7B.** `Qwen3-TTS-12Hz-1.7B-Base-bf16` is the stronger clone and needs about
+3.5 GB; 0.6B exists only for speed or A/B comparison. Both run on MLX on Apple
+Silicon.
+
+**Always run in ICL mode.** MLX takes one of two paths: with a reference
+transcript it shows the model the audio *and its words* together as a worked
+example (ICL), which is the intended path and the only one that carries
+pronunciation and speaking style across. Without a transcript it falls back to
+x-vector only, which Qwen documents as reduced quality. Point `--ref-transcript`
+at a text file, or drop a `.txt` sidecar next to the WAV and it is picked up
+automatically. The transcript must be **verbatim** — ICL degrades quietly if it
+is not.
+
+The reference should be 10–20 s of clean, single-speaker speech that *starts* on a
+sentence. See `assets/REFERENCE-VOICE.md` for the script to read, the levels, and
+the measured consequences of getting it wrong.
+
+### 3. Synthesize
 
 ```bash
 if [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "arm64" ]]; then
-  PYTHON="${CLAUDE_SKILL_DIR}/.venv-mlx/bin/python"
-  BACKEND_ARGS=(--backend mlx)
+  PYTHON="$SKILL_DIR/.venv-mlx/bin/python"; BACKEND_ARGS=(--backend mlx)
 else
-  PYTHON="${CLAUDE_SKILL_DIR}/.venv/bin/python"
-  BACKEND_ARGS=(--backend pytorch)
+  PYTHON="$SKILL_DIR/.venv/bin/python"; BACKEND_ARGS=(--backend pytorch)
 fi
-REF_AUDIO="${CLAUDE_SKILL_DIR}/assets/reference_voice.wav"
-"$PYTHON" "${CLAUDE_SKILL_DIR}/scripts/voice_clone.py" \
+
+"$PYTHON" "$SKILL_DIR/scripts/voice_clone.py" \
   --cues ./output/cues.json \
-  --ref-audio "$REF_AUDIO" \
-  "${BACKEND_ARGS[@]}" \
-  --model-size 0.6B
+  --ref-audio "$SKILL_DIR/assets/reference_voice.wav" \
+  "${BACKEND_ARGS[@]}" --model-size 1.7B
 ```
 
-The MLX 0.6B path uses Qwen's x-vector voice-clone prompt and does not require a reference transcript. The PyTorch path requires `--ref-transcript` with the exact words spoken in the WAV. The MLX backend supports the 0.6B model only; `1.7B` requires the PyTorch backend with a CUDA GPU and sufficient memory.
+Do not silently replace Qwen output with system speech; that would not use the
+operator's voice.
 
-5. Copy the recorder template to the target repository's output directory and replace `runProductWorkflow` with the target product's navigation, selectors, authentication, and click actions:
+### 4. Record the picture
 
-```bash
-mkdir -p ./output
-cp "${CLAUDE_SKILL_DIR}/scripts/run_demo_template.js" ./output/run_demo.js
+Copy `scripts/run_demo_template.js` to `./output/run_demo.js` and replace
+`runProductWorkflow` with the target's navigation, selectors, authentication and
+clicks. The template exposes `waitForScene(page, scene)` and
+`runCue(page, timings, cueId, {scene})`; use them instead of bare
+`page.waitForTimeout`. A cue starts only after its destination heading, region,
+selector or URL is visible.
+
+The recorder writes each cue's measured start and end to
+`output/sync_manifest.json` and fails immediately if a cue id has no audio entry.
+`DEMO_ACTIONS` entries may also carry `type` (text typed after the click) and
+`press` (a key or combination pressed after the click).
+
+Keep cue order aligned with visual order, and never begin the next line while the
+previous screen is still loading:
+
+```js
+await runCue(page, timings, 'cue_01', {scene: {role: 'heading', name: /Good morning/}});
+await cursor.click(page.getByRole('tab', {name: 'Adoption'}));
+await runCue(page, timings, 'cue_02', {scene: {role: 'tab', name: 'Adoption'}});
 ```
 
-Use `waitForScene(page, scene)` and `runCue(page, timings, cueId, {scene})` instead of bare `page.waitForTimeout` calls. A cue must start only after its destination heading, region, selector, or URL is visible. The recorder writes each cue's measured interval to `output/sync_manifest.json`, and it fails immediately if a cue id has no audio entry in the timing manifest. Keep cue order aligned with visual scene order, and pass the post-click destination as `waitForAfter` when using `DEMO_ACTIONS`. `DEMO_ACTIONS` entries may also include `type` (text typed into the target after the click) and `press` (a key or key combination pressed after the click) for login forms and search boxes.
-6. Start or open the target application and set `DEMO_URL` plus any authentication variables required by the workflow. If authentication is interactive, complete it in an unrecorded context before starting the recorded context. The recorder uses a 2000x1125 page viewport and matching recording frame by default, then the muxer scales the final video to 1920x1080; override the page viewport with `DEMO_VIEWPORT_WIDTH` and `DEMO_VIEWPORT_HEIGHT` when a target requires a different layout.
-7. Install the target repository's Node dependencies if the generated recorder is run from that repository. The skill's `setup_env.sh` installs its recorder dependencies in `${CLAUDE_SKILL_DIR}/node_modules`; when the generated script is copied into another repository, use that repository's dependencies or set `NODE_PATH="${CLAUDE_SKILL_DIR}/node_modules"`.
-8. Run the recorder:
+Complete interactive authentication in an unrecorded context first. The recorder
+uses a 2000x1125 viewport and matching frame by default, then scales to
+1920x1080; override with `DEMO_VIEWPORT_WIDTH` / `DEMO_VIEWPORT_HEIGHT`.
+
+### 5. Cut the picture to the voice
+
+This is the step that most affects how the result feels, and the one people skip.
 
 ```bash
-node ./output/run_demo.js
+# trim lead-in and tail off each clip (no time-stretching, deliberately)
+"$PYTHON" "$SKILL_DIR/scripts/prepare_clips.py" \
+  --clips ./output/audio --out ./output/clips
+
+# rebuild the timeline around the clips' natural length
+"$PYTHON" "$SKILL_DIR/scripts/retime.py" \
+  --video ./output/take.mp4 \
+  --manifest ./output/sync_manifest.json \
+  --clips ./output/clips \
+  --out ./output/picture.mp4 \
+  --out-manifest ./output/sync_manifest_retimed.json
+
+# build the master and mux it onto the new picture
+"$PYTHON" "$SKILL_DIR/scripts/revoice.py" \
+  --manifest ./output/sync_manifest_retimed.json \
+  --video ./output/picture.mp4 \
+  --out ./output/final.mp4
+
+# burn captions from the same timeline
+"$PYTHON" "$SKILL_DIR/scripts/captions.py" \
+  --video ./output/final.mp4 --out ./output/final_captions.mp4 \
+  --manifest ./output/sync_manifest_retimed.json \
+  --cues ./output/cues.json --srt ./output/final.srt
 ```
 
-9. Inspect `output/sync_manifest.json` and confirm each event has `cue_id`, `file`, `start_sec`, and `end_sec`. The events must be ordered and non-overlapping.
-10. Mux the audio and recording. The muxer uses the sync manifest to trim pre-roll before the first cue, insert silence for browser transitions between cues, and align each narration clip with its recorded visual scene. If the narration runs past the end of the recording, the final frame is held; non-16:9 viewports are letterboxed rather than stretched; narration loudness is normalized unless `DEMO_LOUDNORM=0`:
+`retime.py` removes only runs of frames that do not change, keeps each scene's
+incoming transition, and holds the last frame rather than letting a scene run
+shorter than its line. Every candidate cut is measured across its two joining
+frames, so a slow fade — still on every frame, but drifting — is not sped up into
+a jump. If the clips are faster than the take was cut for, this shortens the
+video; it never slows the narration.
+
+`revoice.py` two-pass normalises loudness (single-pass `loudnorm` undershoots on
+quiet, peaky narration) and pads the audio to the picture, because a shorter
+audio stream truncates the video in any later `-shortest` pass.
+
+If a cue came back saying the wrong word, re-roll just that one:
 
 ```bash
-bash "${CLAUDE_SKILL_DIR}/scripts/mux.sh" ./output/audio ./output/recordings ./output/final_demo.mp4
+"$PYTHON" "$SKILL_DIR/scripts/retake.py" cue_02 cue_07 --out-dir ./output/audio
 ```
 
-11. Verify that the final MP4 exists, is non-empty, contains H.264 video and AAC audio, and has approximately the narration duration:
+It generates several takes, transcribes each, and keeps the one that matches the
+script, scoring fuzzily because Whisper splits "workstreams" into "work streams".
+Then re-run stops 5 from `prepare_clips.py` down — a new take changes the timing.
+
+For a recording where the take is already cut to the narration's length (the
+recorder's own output), `scripts/mux.sh` is enough:
 
 ```bash
-test -s ./output/final_demo.mp4
+bash "$SKILL_DIR/scripts/mux.sh" ./output/audio ./output/recordings ./output/final_demo.mp4
+```
+
+### 6. Verify
+
+Do not verify by ear alone.
+
+```bash
+# container and streams
 ffprobe -v error -show_entries format=duration:stream=codec_name,width,height \
-  -of default=noprint_wrappers=1 ./output/final_demo.mp4
+  -of default=noprint_wrappers=1 ./output/final.mp4
+
+# loudness: aim for -16 LUFS, true peak under -1.5 dBFS
+ffmpeg -hide_banner -nostats -i ./output/final.mp4 \
+  -af ebur128=framelog=quiet -f null /dev/null 2>&1 | grep "I:"
 ```
+
+Then transcribe the finished audio and diff it word for word against
+`cues.json`. Whisper will hallucinate over trailing silence — check that the
+region is silent before chasing it, and ignore anything past the last cue.
 
 ## Requirements
 
-- Python 3.11 or newer with `venv` support. The PyTorch path needs a release with published wheels; prefer 3.11 or 3.12 if the MLX path is not available.
-- FFmpeg available in `$PATH`.
-- Node.js and npm available in `$PATH`.
-- Approximately 3 GB of free disk space for the default Qwen 0.6B model and its isolated environment.
-- A clean 5–12 second reference WAV. The exact transcript is required only for the PyTorch backend.
-- Target URL, test credentials, and authentication instructions when the target is not public.
+- Python 3.11+ with `venv`. Prefer 3.11/3.12 on the PyTorch path.
+- FFmpeg and Node.js/npm on `PATH`.
+- ~4 GB free for the 1.7B weights plus its isolated environment.
+- A clean 10–20 s reference recording with a verbatim transcript.
+- A target URL and, where not public, test credentials.
 
 ## Troubleshooting
 
-- `externally-managed-environment`: use `setup_env.sh`; do not install into the system Python.
-- MLX and PyTorch dependency conflict: keep `.venv-mlx` and `.venv` separate; do not install both backends in one environment.
-- `ref_text is required`: use the PyTorch backend with `--ref-transcript`, or use the MLX 0.6B x-vector path.
-- CUDA unavailable: use MLX on Apple Silicon; do not use slow CPU PyTorch generation on a Mac.
-- Qwen model download or memory failure: confirm free disk space, remove unused local model caches, and retry the 0.6B model.
-- Playwright module missing: run the skill bootstrap and set `NODE_PATH="${CLAUDE_SKILL_DIR}/node_modules"` when running from a target repository.
-- Missing target selectors: inspect the running target with browser tools and replace the template workflow before recording.
-- Final duration mismatch: compare the master narration and final MP4 with `ffprobe`; the muxer caps the output at the narration duration and holds the final frame when the recording is the shorter input.
-- TTS import or API errors after a long gap: dependencies are intentionally unpinned, so `mlx_audio` and `qwen_tts` can change their APIs upstream. Rerun `setup_env.sh --force` after upstream fixes, or pin a known-good version in the requirements files.
+- `externally-managed-environment`: use `setup_env.sh`; never install into the
+  system Python.
+- MLX and PyTorch both required: keep `.venv-mlx` and `.venv` separate.
+- `ref_text is required`: the PyTorch backend always needs `--ref-transcript`;
+  on MLX, add a `.txt` sidecar to get ICL instead of x-vector.
+- Clone sounds fluent but unlike the operator: the reference is the cause. Check
+  it opens on a sentence, is 10–20 s, and that the transcript is verbatim.
+- Narration starts late on every cue: ICL copies the reference's onset.
+  `prepare_clips.py` trims it; if it is still late, the reference begins with a
+  long silence.
+- Words dropped or swapped in one cue: `retake.py`.
+- Video shorter than the narration: `revoice.py` pads to the picture; a custom
+  mux must too, or `-shortest` will truncate.
+- Captions drift by the end: they were generated against the pre-re-cut
+  manifest. Use `sync_manifest_retimed.json`.
+- Model download or memory failure: confirm disk space and retry; 0.6B is the
+  fallback for a constrained machine, not the default.
+- TTS import errors after a long gap: dependencies are unpinned upstream, so
+  `mlx_audio` APIs move. Re-run `setup_env.sh --force`.
 
-## Execution Notes
+## Execution notes
 
-- Audio durations are generated before recording and read from `output/timing_manifest.json`.
-- `runCue` waits for the scene's visible content before starting narration and records the actual cue interval in `output/sync_manifest.json`.
-- Browser navigation and rendering gaps are preserved as silence between cue clips during muxing; this prevents the next voice line from starting over a loading screen.
-- The Playwright template uses a 2000x1125 page viewport and matching recording frame by default, preventing wide application layouts from clipping at the right edge; the muxer scales the final output to 1920x1080, letterboxing instead of stretching when the viewport is not 16:9. Set `DEMO_VIEWPORT_WIDTH` and `DEMO_VIEWPORT_HEIGHT` to override the page viewport, and `DEMO_OUTPUT_WIDTH` and `DEMO_OUTPUT_HEIGHT` to override the output resolution.
-- The Playwright template uses smooth target scrolling and a click ripple; it does not transform or zoom the page body, which keeps long pages and nested scroll containers stable.
-- `mux.sh` uses the pointer file when present and otherwise selects the newest WebM recording, then trims any pre-roll before the first cue.
-- Generated files belong under `output/` and should not be committed.
-- After changing this skill, restart Claude Code so the updated skill is loaded.
+- Audio durations are generated before recording and read from
+  `output/timing_manifest.json`.
+- `runCue` waits for visible content before starting narration, and records the
+  actual interval in `output/sync_manifest.json`.
+- Navigation gaps are preserved as silence between clips, so the next line never
+  starts over a loading screen.
+- The Playwright template scrolls smoothly and draws a click ripple; it does not
+  transform or zoom the page body, which keeps long pages and nested scroll
+  containers stable.
+- `mux.sh` uses the pointer file when present, otherwise the newest WebM, and
+  trims pre-roll before the first cue.
+- After changing this skill, restart opencode so the updated skill is loaded.

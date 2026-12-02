@@ -16,5 +16,6 @@ test-results/
 .huggingface/
 *.safetensors
 assets/*.wav
+assets/*.txt
 .claude/settings.local.json
 .DS_Store

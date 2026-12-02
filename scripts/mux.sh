@@ -52,7 +52,26 @@ for index, event in enumerate(events):
             target.writeframes(b'\0' * int(gap * rate) * channels * width)
         files.append(silence)
     files.append(Path(event['file']))
-    cursor = max(cursor, float(event.get('end_sec', start)))
+    # The browser scene can run longer than its narration (for example while
+    # a simulated enterprise response streams). Preserve that interval as
+    # silence instead of concatenating the next narration clip early. Without
+    # this, a 12-minute visual take can be compressed to the 6-minute sum of
+    # the voice files and the narration drifts away from the screen.
+    audio_end = start + float(event['file_duration_sec']) if 'file_duration_sec' in event else None
+    if audio_end is None:
+        with wave.open(str(event['file']), 'rb') as source:
+            audio_end = start + (source.getnframes() / source.getframerate())
+    visual_end = float(event.get('end_sec', audio_end))
+    silence_after = max(0.0, visual_end - audio_end)
+    if silence_after > 0.02:
+        silence = audio_dir / f'sync_silence_after_{index:03d}.wav'
+        with wave.open(str(silence), 'wb') as target:
+            target.setnchannels(channels)
+            target.setsampwidth(width)
+            target.setframerate(rate)
+            target.writeframes(b'\0' * int(silence_after * rate) * channels * width)
+        files.append(silence)
+    cursor = max(visual_end, audio_end)
 
 with list_path.open('w', encoding='utf-8') as handle:
     for file_path in files:

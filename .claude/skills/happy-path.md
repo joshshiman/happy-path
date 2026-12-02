@@ -1,5 +1,5 @@
 ---
-name: record-demo
+name: happy-path
 description: Use when creating an automated product demo recording, browser walkthrough, or synchronized narration video with Playwright and Qwen3-TTS voice cloning.
 ---
 
@@ -17,6 +17,8 @@ point instead, and this file is not present.
 
 - `SKILL.md` refers to bundled files through `${CLAUDE_SKILL_DIR}`. Keep that substitution
   so the same instructions work from a personal install, a project clone, or a plugin.
-- The reference voice at `assets/reference_voice.wav` is required and is personal data.
-  If it is missing, ask the user to record a 5–12 second sample before continuing. Do not
+- The reference voice at `assets/reference_voice.wav` and `assets/reference_voice.txt` are required, personal
+data, and gitignored.
+  If it is missing, ask the user to record a 10–20 second sample and its verbatim
+transcript before continuing. Do not
   substitute a system voice.
