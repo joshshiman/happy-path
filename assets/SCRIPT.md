@@ -41,6 +41,34 @@ place, and one task. Linear invents a rideshare company; Stripe casts "Cursor
 sending an invoice to Vercel". The system's shape — how many agents, which
 orchestrator — arrives only once the viewer wants to know.
 
+### The film still has to introduce itself
+
+"No product intro" is advice about *slides*, and it gets over-applied. Gong's
+finding rules out a corporate overview and an architecture diagram; it does not
+rule out saying what the thing is. A video that opens mid-scene assumes someone
+is talking over it. A file that gets opened alone has to answer "what am I
+watching, and why" inside the first fifteen seconds, or the viewer supplies their
+own answer and leaves.
+
+The shape that works is three moves, in this order, in about 25–35 words:
+
+1. **The cost.** What the job takes today, in the viewer's terms — "answering a
+   workforce question takes a week of email."
+2. **The product, named once.** "Let me show you watsonx Orchestrate." Not a
+   category, not a value proposition. The name, because they will hear it again.
+3. **The first action it takes.** The concrete end-to-end step that separates the
+   product from a chatbot: "An agent checks the training portal, books the course
+   and opens the case."
+
+Then the demo starts. What this is *not* is "in this video we'll explore three
+ways…" — an agenda is a slide with a voice. The viewer learns the shape from
+watching the actions named in move 3, not from a list of them.
+
+**Do not confuse scale with structure.** Counting the parts ("five agents behind
+one front door") is architecture, and it means nothing before the viewer knows
+what the five do. If a number has to appear, make it a count of outcomes ("two
+examples"), not a roster of components.
+
 **Check claims against the frames, not against the schema.** A line can be true
 of the product and false on the screen it plays over. "The two missing ones each
 name an owner" when the answer shows one shared `Owner:` line is worse than a
@@ -73,8 +101,10 @@ Plan at **2.5 words per second** and check against the real render. A 90-second
 video is about **225 words of narration**, total. That is short. Most first
 drafts are 40% too long, and the trimming is where the writing happens.
 
-Twelve cues at ~64 s of speech is ~160 words — the CNRL demo. That is the right
-order of magnitude for a 60–90 s piece.
+Twelve cues at ~62 s of speech is ~225 words — the CNRL demo, at 3.6 words per
+second in that voice. That is the right order of magnitude for a 60–90 s piece,
+and it shows why the 2.5 wps budget is a planning figure rather than a limit:
+measure the voice, then measure each cue.
 
 Motion's analysis of 1,750 B2B demo videos: **60–90 seconds** was the sweet spot,
 27% of them reached top-quartile engagement against 11% of sub-30-second videos.
@@ -105,6 +135,20 @@ measurement yet, two ways to get one.
 A line longer than its scene is the other failure: the picture freezes on its
 last frame while the narration finishes. Neither direction is subtle to a viewer.
 
+### A line can fit the time and not the frame
+
+Thirty-three words in an 11-second scene is *within* budget and still too much,
+because captions wrap. At three lines the plate covers the bottom third of the
+screen — which, on a screenshot of cards or a table, is where the content the
+line is describing sits. It happened: a 33-word introduction covered the bottom
+row of agent cards, including the transfer agent it named.
+
+There is no formula for this. Look at the frame, estimate the wrap at the caption
+width (about 60–70 characters per line at 1080p), and check what the third line
+lands on. If it lands on the subject, the line is too long whatever the clock
+says, and the fix is a shorter sentence or a different scene — not a smaller
+font.
+
 ## Sentence rules
 
 1. **10–14 words per sentence.** Average 15–20 is the ceiling for plain language
@@ -112,8 +156,10 @@ last frame while the narration finishes. Neither direction is subtle to a viewer
 2. **One idea per sentence.** Noun, verb, object, stop. If it needs a semicolon,
    it is two sentences.
 3. **Contractions everywhere** except deliberate emphasis ("that *is* the point").
-4. **Second person, present tense.** "You" is the listener; the demo is happening
-   now, not "will demonstrate".
+4. **Pick a voice and keep it: "you" or "I".** Second person is the listener —
+   "you ask for the next step". First person is the presenter — "I ask once, and
+   an agent checks the training portal". Both work; mixing them inside one film
+   does not. See "Who is talking" below.
 5. **Vary length hard.** Two short sentences, then one longer one. Flat length is
    what sounds generated even when every word is fine.
 6. **No em dashes, semicolons, parentheses, or slashes.** A listener hears a
@@ -128,6 +174,28 @@ last frame while the narration finishes. Neither direction is subtle to a viewer
     really a slide.
 11. **One breath per cue.** If you cannot say it in one breath, it is two cues.
 12. **End on a full stop, not a summary.** Resolve and stop.
+
+### Who is talking
+
+Two voices work.
+
+- **Second person** ("you") — the default in this guide. It addresses the viewer,
+  which is right for a video that is being watched rather than presented.
+- **First person** ("I") — the presenter narrating their own walk through the
+  product. It is how someone actually demos, and it makes the narration sound
+  spoken rather than written. Use it when the video will be played with a person
+  in the room, and when the presenter is the one doing the asking on screen.
+
+First person has one trap. **If "I" narrates, a named third party cannot appear
+one sentence later** — "I ask once" followed by "So Jordan asks it in the chat"
+splits the voice in two. Either the on-screen person is "I", or they are "the
+engineer" with no name at all. The name is rarely worth it: it is on screen
+already, and a name costs the viewer a character to track.
+
+Third person throughout — "Jordan asks it in the chat" — is the one voice that
+does not work. It is written prose wearing a voiceover, and it is the clearest
+tell that a script was drafted rather than spoken. Read the line aloud: nobody
+says a third party's name about something they are doing on screen.
 
 ## The tics that read as synthetic
 
@@ -202,7 +270,10 @@ at all.
 
 Fail any of these and the script is not ready:
 
-- [ ] Beat 0 names a person, a place, and one task.
+- [ ] Beat 0 names a person, a place, and one task — and the film says what the
+      product is within the first fifteen seconds.
+- [ ] One voice throughout: "you" or "I", never mixed, and no named third party
+      if the narrator is "I".
 - [ ] The answer appears by beat 2, not at the end.
 - [ ] Every claim has a visible thing next to it, and is stated once.
 - [ ] Word count is within 2.5 × target seconds, ±10%.
@@ -222,6 +293,14 @@ differs from the spelling on screen — brand pronunciation, acronyms, dates. Th
 captions burn `text`; the synthesiser speaks `tts_text`. Keeping them separate is
 what lets a cue read "watsonx Orchestrate" on screen while the voice says
 "Watson X Orchestrate" without either one being wrong.
+
+**A respelling fixes the token, not the sentence around it.** The same
+`Watson X` that comes out clean after "Let me show you" was transcribed as
+"what's an X Orchestrate" after "This is", because the model elides the vowel
+boundary the other way. So the pronunciation of a brand name is a property of the
+line, not of the dictionary: test the exact cue, through Whisper, before you
+commit the sentence. If it fails, rewrite the lead-in — "Let me show you X" works
+where "This is X" does not — rather than adding more phonetics.
 
 Then, in order:
 

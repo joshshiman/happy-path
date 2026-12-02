@@ -101,6 +101,8 @@ most tools skip. `assets/SCRIPT.md` covers it in full; the short version:
 - Budget **2.5 words per second** — a 90-second video is about 225 words.
 - **The footage has a floor.** A script shorter than the footage does not make a
   shorter video, it makes the same video with silence in it. Write to the floor.
+- **Say what it is.** A file that opens alone has to introduce itself: the cost,
+  the product named once, the first action it takes. About 30 words.
 - 10–14 words per sentence, one idea each, contractions, present tense.
 - Never "not just X, but Y", never a triad, never an em dash.
 
